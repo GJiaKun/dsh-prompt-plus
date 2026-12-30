@@ -56,7 +56,6 @@ The interface follows the DSH language (Chinese or English).
 
 - After enhancement, @ references in the draft become plain `@full/path` text. The path is kept, but it is no longer a tag.
 - A draft written only in Chinese will not match English code without Chinese comments, so no code is included.
-- After a page refresh, the "Increment" template reverts to the default, and reference lengths of 16000 and 32000 revert to 4000.
 - Memory has no effect in Basic mode.
 
 ## Development

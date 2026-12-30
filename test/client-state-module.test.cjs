@@ -51,6 +51,41 @@ test('CSTATE-04 host 启动同步成功后写入 sanitize 结果并解除 fresh'
   assert.deepEqual(api.configState.value.fallback, [{ provider: 'p', model: 'm' }]);
 });
 
+// 保存后用同一份存储重新创建状态，相当于刷新页面。
+function reloadWith(patch) {
+  const data = new Map();
+  const storage = { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: (k, v) => data.set(k, v), removeItem: (k) => data.delete(k) };
+  const host = { call: () => new Promise(() => {}) }; // 磁盘同步不返回，只看本地存储
+  const before = createClientState({ host, storage });
+  before.saveConfig(patch(before.configState.value));
+  return createClientState({ host, storage }).configState.value;
+}
+
+test('CSTATE-06 设置页能选的每个档位和内置模板，刷新后都保持不变', () => {
+  const C = require('../src/client/common/constants.cjs');
+  const lost = [];
+  const check = (label, actual, expected) => { if (actual !== expected) lost.push(label + ': ' + expected + ' -> ' + actual); };
+  for (const mode of C.MODE_VALUES) {
+    for (const n of C.MODE_BUDGET_OPTIONS[mode]) {
+      check(mode + ' budgetChars', reloadWith((c) => ({ mode, context: { ...c.context, budgetChars: n } })).context.budgetChars, n);
+    }
+    for (const [key, options] of [['timeoutMs', C.MODE_TIMEOUT_OPTIONS], ['maxTokens', C.MODE_MAXTOKENS_OPTIONS], ['outputLimit', C.MODE_OUTPUTLIMIT_OPTIONS]]) {
+      for (const n of options[mode]) check(mode + ' ' + key, reloadWith((c) => ({ mode, params: { ...c.params, [key]: n } })).params[key], n);
+    }
+    for (const pick of C.TEMPLATE_BUILTIN_KEYS) {
+      check(mode + ' pick', reloadWith((c) => ({ mode, template: { ...c.template, pick: { ...c.template.pick, [mode]: pick } } })).template.pick[mode], pick);
+    }
+  }
+  assert.deepEqual(lost, []);
+});
+
+test('CSTATE-07 旧模板名迁为增量模板；不认识的模板和档位回退默认', () => {
+  const api = createClientState({ host: { call: () => new Promise(() => {}) } });
+  const v = api.sanitizeV2({ version: 2, template: { pick: { base: 'supplement', lite: 'dev', standard: 'nope', smart: 'custom:9' } }, context: { budgetChars: 999 } });
+  assert.deepEqual(v.template.pick, { base: 'increment', lite: 'increment', standard: 'default', smart: 'default', publish: 'default' });
+  assert.equal(v.context.budgetChars, 4000);
+});
+
 test('CSTATE-05 产物内联状态模块，app 同步 timerRef', () => {
   const shared = fs.readFileSync(path.join(REPO_ROOT, 'src/client/common/runtime.cjs'), 'utf8');
   const app = fs.readFileSync(path.join(REPO_ROOT, 'src/client/app.cjs'), 'utf8');

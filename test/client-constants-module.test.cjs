@@ -10,14 +10,14 @@ const constants = require('../src/client/common/constants.cjs');
 
 const NAMES = [
   'CONFIG_KEY', 'CONFIG_KEY_V1', 'CONFIG_DEFAULTS', 'DEFAULT_MODEL_CHAIN',
-  'MODE_OPTIONS', 'MODE_VALUES', 'MODE_BUDGET_OPTIONS', 'MODE_TIMEOUT_OPTIONS',
+  'MODE_OPTIONS', 'MODE_VALUES', 'BUDGET_OPTIONS', 'MODE_BUDGET_OPTIONS', 'MODE_TIMEOUT_OPTIONS',
   'MODE_MAXTOKENS_OPTIONS', 'MODE_OUTPUTLIMIT_OPTIONS', 'MODE_PARAMS_DEFAULT',
   'MODE_BUDGET_DEFAULT', 'modeShortLabel', 'modeLabel', 'SEEN_KEY_PREFIX',
   'MEMORY_ROUNDS_MAX', 'TEMPLATE_BUILTIN_KEYS', 'TEMPLATE_CUSTOM_MAX',
   'TEMPLATE_TEXT_MAX', 'TEMPLATE_NAME_MAX', 'customPickIndex',
 ];
 
-test('CCONST-01 旧 constants chunk 退役，21 项导出面完整', () => {
+test('CCONST-01 旧 constants chunk 退役，22 项导出面完整', () => {
   assert.equal(fs.existsSync(path.join(REPO_ROOT, 'src/client/constants.js')), false);
   assert.deepEqual(Object.keys(constants).sort(), NAMES.slice().sort());
 });

@@ -28,6 +28,7 @@ if (MODE_VALUES.length !== contractData.MODE_KEYS.length || MODE_VALUES.some((k,
 }
 // v3.1.8（用户需求·预算真正生效 + 每模式独立档位）：每模式上下文预算可用档位（与 host pure.js
 // MODE_BUDGET_OPTIONS 一致）——client 下拉按此渲染、切换模式时校正 budgetChars；base 无上下文检索仅 0。
+const BUDGET_OPTIONS = contractData.BUDGET_OPTIONS.slice();
 const MODE_BUDGET_OPTIONS = JSON.parse(JSON.stringify(contractData.MODE_BUDGET_OPTIONS));
 // v3.1.8（实测驱动·用户指令 2026-08-18）：超时/Token/字符每模式档位——基于 4 模式 × 3 次真实增强实测
 // （默认模板 T1、不带思考）：base avg 2.6s / lite 5.7s / standard 2.2s / smart 6.7s（最大 9.8s）；
@@ -81,6 +82,7 @@ module.exports = {
   DEFAULT_MODEL_CHAIN,
   MODE_OPTIONS,
   MODE_VALUES,
+  BUDGET_OPTIONS,
   MODE_BUDGET_OPTIONS,
   MODE_TIMEOUT_OPTIONS,
   MODE_MAXTOKENS_OPTIONS,

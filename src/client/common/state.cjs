@@ -3,7 +3,7 @@
 // 客户端配置与会话状态（目标模式：普通 CommonJS，构建期由共享运行时内联）。
 // host 显式注入；timer 经可变 timerRef 注入（app apply 时同步），避免跨 chunk 裸全局引用。
 const {
-  CONFIG_KEY, CONFIG_KEY_V1, CONFIG_DEFAULTS, MODE_VALUES,
+  CONFIG_KEY, CONFIG_KEY_V1, CONFIG_DEFAULTS, MODE_VALUES, BUDGET_OPTIONS,
   TEMPLATE_CUSTOM_MAX, TEMPLATE_NAME_MAX, TEMPLATE_TEXT_MAX,
 } = require('./constants.cjs');
 const { RPC_METHODS } = require('../../shared/contracts/rpc.cjs');
@@ -90,7 +90,7 @@ function sanitizeV2(parsed) {
     }
   }
   // 模板体系扩展（2026-08-17）：pick/custom 解析镜像 host PURE validateConfig——pick 白名单
-  // default/supplement/dev/custom:<index>（index 越界回退 default）；custom 每模式 ≤10 条、
+  // default/increment/custom:<index>（index 越界回退 default；旧键 supplement/dev 迁为 increment）；custom 每模式 ≤10 条、
   // 每条 {name(≤40), text(≤4000)}；旧配置（无 pick 字段）且 mode==='custom' 时 texts 非空 → 迁为 custom:0。
   const hasNewPick = t.pick && typeof t.pick === 'object';
   const customSrc = t.custom && typeof t.custom === 'object' ? t.custom : null;
@@ -116,7 +116,7 @@ function sanitizeV2(parsed) {
   } else if (hasNewPick) {
     for (const key of MODE_VALUES) {
       const p = typeof t.pick[key] === 'string' ? t.pick[key] : '';
-      if (p === 'supplement' || p === 'dev') v.template.pick[key] = p;
+      if (p === 'increment' || p === 'supplement' || p === 'dev') v.template.pick[key] = 'increment';
       else if (p.indexOf('custom:') === 0) {
         const idx = parseInt(p.slice(7), 10);
         if (Number.isInteger(idx) && idx >= 0 && idx < v.template.custom[key].length) v.template.pick[key] = 'custom:' + idx;
@@ -133,7 +133,7 @@ function sanitizeV2(parsed) {
     if (legacy === 'basic') v.mode = 'standard';
     else if (legacy === 'smart') v.mode = 'smart';
   }
-  if ([0, 2000, 4000, 8000].includes(ctxCfg.budgetChars)) v.context.budgetChars = ctxCfg.budgetChars;
+  if (BUDGET_OPTIONS.includes(ctxCfg.budgetChars)) v.context.budgetChars = ctxCfg.budgetChars;
   if (ctxCfg.workspace && typeof ctxCfg.workspace === 'object') {
     if (Number.isInteger(ctxCfg.workspace.maxFiles) && ctxCfg.workspace.maxFiles >= 1 && ctxCfg.workspace.maxFiles <= 10) v.context.workspace.maxFiles = ctxCfg.workspace.maxFiles;
     if (Number.isInteger(ctxCfg.workspace.depth) && ctxCfg.workspace.depth >= 1 && ctxCfg.workspace.depth <= 4) v.context.workspace.depth = ctxCfg.workspace.depth;

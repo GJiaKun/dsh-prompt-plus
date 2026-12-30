@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Syntax check
+        run: |
+          node --check plugin-host.js
+          for f in lib/*.cjs; do node --check "$f" || exit 1; done
+
+      # 时限：最坏 7×100s = 700s，低于本步的 12 分钟，超时前能打印完 7 行 RING 结果。
+      # arch-claims 与 cards 依赖不在仓库里的治理文档，这里只能判为“未检查”。
+      # 各步都用 if: always()，前面失败时后面仍有结果。
+      - name: Structure gates
+        if: always()
+        timeout-minutes: 12
+        run: npm run gate -- --accept-unjudged=arch-claims,cards
+
+      # 每个测试文件单独一个进程；上报的用例数少于文件里注册的数量时判为失败。
+      - name: Run tests (per-file isolation, 300s cap each)
+        if: always()
+        timeout-minutes: 25
+        run: |
+          set -uo pipefail
+          mkdir -p test-reports
+          files=$(node -p "require('./package.json').scripts.test.replace('node --test ','')")
+          rc=0
+          for f in $files; do
+            n=$(basename "$f" .test.cjs)
+            t0=$(date +%s)
+            if timeout -s KILL 300 node --test --test-reporter=tap "$f" >"test-reports/$n.log" 2>&1; then
+              decl=$(grep -c '^test(' "$f" || true)
+              rep=$(sed -n 's/^# tests \([0-9]*\)$/\1/p' "test-reports/$n.log" | tail -1)
+              rep=${rep:-0}
+              if [ "$rep" -lt "$decl" ]; then
+                printf 'FAIL  %-24s %3ss  静默少报：源码注册 %s / runner 上报 %s\n' "$n" "$(( $(date +%s) - t0 ))" "$decl" "$rep"
+                rc=1
+              else
+                printf 'PASS  %-24s %3ss  ok=%s (注册 %s / 上报 %s)\n' "$n" "$(( $(date +%s) - t0 ))" "$(grep -c '^ok ' "test-reports/$n.log" || true)" "$decl" "$rep"
+              fi
+            else
+              c=$?
+              printf 'FAIL  %-24s %3ss  exit=%s\n' "$n" "$(( $(date +%s) - t0 ))" "$c"
+              rc=1
+            fi
+          done
+          echo '==== 汇总：每文件 tests/pass/fail + 失败用例名 ===='
+          grep -h -E '^# (tests|pass|fail)|^not ok [0-9]+ - ' test-reports/*.log || true
+          for l in test-reports/*.log; do echo "===== $l ====="; cat "$l"; done > test-report.txt
+          exit $rc
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: test-report.txt
+          if-no-files-found: warn
+
+      - name: Build
+        if: always()
+        run: npm run build
+
+      - name: Verify generated artifacts are committed
+        if: always()
+        run: git diff --exit-code -- lib/client.cjs plugin-host.js

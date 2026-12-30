@@ -1,0 +1,15 @@
+dsh-prompt-plus
+Copyright 2026 GJiaKun
+
+This is a modified version of the following software, licensed under the
+Apache License, Version 2.0:
+
+  dsh-voice-prompt-enhancer v3.5.2
+  Copyright 2026 Fishsb
+  https://github.com/Fishsb/dsh-voice-prompt-enhancer
+
+Files throughout this repository have been changed. All voice-input features
+were removed, prompt enhancement was reworked, and the plugin was adapted to
+DSH 0.4. See CHANGELOG.md.
+
+This project is not affiliated with the upstream author or DeepSeek.

@@ -1,0 +1,24 @@
+node_modules/
+*.tgz
+*.log
+*.tmp
+*.bak
+*.swp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+test-reports/
+test-report.txt
+# scripts/gate.mjs 每次运行写出的摘要
+gate-summary.json
+# 本地协作与治理文档，不进仓库
+AGENTS.md
+.agent-teams/
+docs/internal/
+docs/devref/
+docs/map/
+# 上游原版副本，只在本地对照用
+/source/
+# 本地方案与导出脚本
+/.internal/

@@ -1,0 +1,383 @@
+'use strict';
+// RPC 入口安全栅栏 + cmd 值安全化门禁（2026-09-12 只读审查 H1/H2 修复锚定）
+// 背景（实测）：本插件 RPC 路由注册在 DSH web 鉴权栅栏之外——无 token 的
+// `POST /dsh-prompt-plus/rpc`（text/plain，不触发 CORS 预检）返回 200 真实数据，
+// 而 `GET /` 是 401 ⇒ 任意网页可借用户浏览器驱动 config/set / update/portRestart 等副作用。
+// 本文件锚定修复：来源栅栏（同源/无来源头放行、跨源/跨站拒绝）+ 请求体上限 + cmd 值安全化，
+// 并用「假 ctx 挂载真实 handler」做端到端冒烟（L3 口径：模拟 handler 真实传参形态）。
+process.env.DSH_ENHANCER_NO_INDEX = '1'; // 单测不写进程索引（与仓库其它 lib 测试同口径）
+const test = require('node:test');
+const assert = require('node:assert');
+const { EventEmitter } = require('node:events');
+const indexMod = require('../lib/index.cjs');
+
+test('RPCG-01 isTrustedRpcRequest：同源放行 / 跨源跨站拒绝 / 无来源头本机放行', () => {
+  const req = (h) => ({ headers: h || {} });
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080' })), true,
+    '无 Origin/Sec-Fetch-Site = 本机非浏览器调用（node/curl/单测），放行');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080', 'sec-fetch-site': 'same-origin' })), true,
+    '插件自身 client 的同源 fetch 必须放行');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' })), false,
+    '跨源网页简单 POST 必须拒绝（H1 主场景）');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080', origin: 'https://evil.example' })), false,
+    '仅有跨源 Origin 也拒绝（无 Sec-Fetch-Site 的旧浏览器）');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080', 'sec-fetch-site': 'cross-site' })), false,
+    '仅跨站标记也拒绝（Origin 被剥离的场景）');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ origin: 'null' })), false, 'Origin: null 拒绝');
+  assert.equal(indexMod.isTrustedRpcRequest(req({ host: '127.0.0.1:3080', origin: 'http://localhost:3080' })), false,
+    'Origin host 与 Host 头不一致即拒绝');
+});
+
+// RPCG-02（`cmdSafeValue`：剔除双引号与换行、按需转义 %）**随 P2-1 清死簇退役**（2026-10-13）：
+//   其判据对象 `cmdSafeValue` 的唯一调用点 = 执行器 `.cmd` / schtasks 任务生成（`buildExecutorTaskXml`
+//   / `spawnExecutor` 族），该族已随 P1-c 执行器退役整体消失；P2-1 实测簇外引用只剩注释后，
+//   把函数本体与该内部导出面一并删除 ⇒ **无被判对象**。
+//   ⚠ 这不是改浅：保留原用例则 `indexMod.cmdSafeValue` 为 undefined ⇒ 首行即抛 TypeError，
+//     用例**永远为红**（假红）；改成「无此函数就跳过」则**永远为真**（假绿，同 A201-3 先例）。
+//   ⚠ 组级意图未被削弱：本文件的 RPC 安全面仍由 RPCG-01（来源栅栏）/ RPCG-03（1MiB 体积门）/
+//     RPCG-04（源码锚定，本轮收窄为栅栏+体积门，见下）/ RPCG-05（端到端 403/413/405 冒烟）覆盖。
+
+test('RPCG-03 readBody：超 1MiB 请求体拒绝缓冲（返回 __tooLarge）', async () => {
+  const req = new EventEmitter();
+  req.destroy = () => {};
+  const p = indexMod.readBody(req);
+  req.emit('data', Buffer.alloc(1024 * 1024 + 1));
+  const r = await p;
+  assert.equal(r.__tooLarge, true, '超上限应短路为 __tooLarge（不再无限 push chunk）');
+
+  const req2 = new EventEmitter();
+  const p2 = indexMod.readBody(req2);
+  req2.emit('data', Buffer.from('{"method":"config/get"}'));
+  req2.emit('end');
+  assert.deepEqual(await p2, { method: 'config/get' }, '正常体积照常解析');
+});
+
+// RPCG-04 **P2-1 收窄**（2026-10-13）：原名「…cmd 生成点全走 cmdSafeValue」，其末两条断言
+//   （`DSH_DSH_BIN` 裸拼检测 + `cmdSafeValue` 走过检测）的判据对象（.cmd 生成点）已随执行器退役删除
+//   ⇒ 两条一并移除。**保留四条 HTTP 栅栏 / 体积门源码锚定**（`isTrustedRpcRequest` / `FORBIDDEN_ORIGIN`
+//   / `BODY_TOO_LARGE` / `RPC_BODY_LIMIT`）—— 它们是 RPC 入口安全面的**源码级**锚定，且对象仍在。
+//   ⚠ 不是改浅：收窄的是**对象已消失的那两条**；留在册的四条**强度逐字不变**，且删掉的两条若保留，
+//     其 `src.includes('…cmdSafeValue(dshBin, true)')` 将**永远为红**（假红）。
+// P2-3（2026-10-13 拆分批）：源码锚**重锚**到 `lib/rpc-http.cjs`（HTTP 栅栏与体积门随域移动），
+//   **四条断言原样保留、逐字不变**（强度未改），另加 1 条「入口接线」断言。
+test('RPCG-04 源码锚定：RPC 入口带来源栅栏与体积门（P2-3：实现域 = lib/rpc-http.cjs）', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'rpc-http.cjs'), 'utf8');
+  assert.ok(src.includes('if (!isTrustedRpcRequest(request)) {'), '缺少来源栅栏调用');
+  assert.ok(src.includes("code: 'FORBIDDEN_ORIGIN'"), '缺少 403 契约码');
+  assert.ok(src.includes("code: 'BODY_TOO_LARGE'"), '缺少 413 契约码');
+  assert.ok(src.includes('const RPC_BODY_LIMIT = 1024 * 1024;'), '缺少体积上限常量');
+  const entry = fs.readFileSync(path.join(__dirname, '..', 'lib', 'index.cjs'), 'utf8');
+  assert.ok(entry.includes("require('./rpc-http.cjs')"), '入口未接线 rpc-http.cjs（拆分后成为孤儿模块）');
+});
+
+test('RPCG-05 registerRpcRoute 端到端冒烟：跨站 403 / 同源放行分发 / 超大体积 413 / 非 POST 405', async () => {
+  let captured = null;
+  indexMod.registerRpcRoute({ get: (k) => (k === 'webServer' ? { register: (route) => { captured = route; } } : undefined) });
+  assert.ok(captured && captured.path === '/dsh-prompt-plus/rpc' && typeof captured.handler === 'function',
+    'handler 必须注册到 /dsh-prompt-plus/rpc');
+  const mkRes = () => ({ code: 0, body: '', writeHead(c) { this.code = c; }, end(b) { this.body = String(b); } });
+  const mkReq = (headers, body) => {
+    const r = new EventEmitter();
+    r.method = 'POST';
+    r.headers = headers;
+    r.destroy = () => {};
+    process.nextTick(() => { if (body !== undefined) r.emit('data', Buffer.from(body)); r.emit('end'); });
+    return r;
+  };
+  // ① 跨站网页简单 POST → 403（H1 修复核心断言）
+  let res = mkRes();
+  await captured.handler(mkReq({ host: '127.0.0.1:3080', origin: 'https://evil.example', 'sec-fetch-site': 'cross-site' }, '{"method":"config/get"}'), res);
+  assert.equal(res.code, 403, '跨站必须 403');
+  assert.match(res.body, /FORBIDDEN_ORIGIN/);
+  // ② 同源 → 栅栏放行并进入正常分发（未知方法 = 404，证明不是被 403 拦下）
+  res = mkRes();
+  await captured.handler(mkReq({ host: '127.0.0.1:3080', origin: 'http://127.0.0.1:3080', 'sec-fetch-site': 'same-origin' }, '{"method":"no/such-method"}'), res);
+  assert.equal(res.code, 404, '同源应进入分发（404 UNKNOWN_METHOD）');
+  assert.match(res.body, /UNKNOWN_METHOD/);
+  // ③ 无来源头本机调用 → 放行（本机工具链不受影响）
+  res = mkRes();
+  await captured.handler(mkReq({ host: '127.0.0.1:3080' }, '{"method":"no/such-method"}'), res);
+  assert.equal(res.code, 404, '本机无来源头调用照常放行');
+  // ④ 超大体积 → 413
+  // ⚠ PE-05/G1 修复（2026-11-17 · 全功能审查）：原断言是**假绿** —— `mkReq` 里
+  //   `r.destroy = () => {}` 是空函数，而旧实现先 destroy 再写响应，真实 socket 下
+  //   客户端只看到 0 字节 / ECONNRESET（实测 1,050,045B → ECONNRESET），契约码根本到不了。
+  //   现改为**真 socket 级断言**：起一个真 HTTP 服务挂 handler，用真 http.request 打超限体，
+  //   断言客户端真的收到 413 + BODY_TOO_LARGE。
+  {
+    const http = require('node:http');
+    const server = http.createServer((req, rsp) => { captured.handler(req, rsp); });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const port = server.address().port;
+    const got = await new Promise((resolve) => {
+      const body = 'x'.repeat(1024 * 1024 + 16);
+      const rq = http.request({ host: '127.0.0.1', port, path: '/dsh-prompt-plus/rpc', method: 'POST', headers: { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(body) } }, (r) => {
+        let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => resolve({ status: r.statusCode, body: d }));
+      });
+      rq.on('error', (e) => resolve({ error: e.code || e.message }));
+      rq.write(body); rq.end();
+    });
+    server.close();
+    assert.equal(got.status, 413, '真 socket：超 1MiB 必须收到 413（不得 ECONNRESET / 0 字节）');
+    assert.match(String(got.body), /BODY_TOO_LARGE/, '真 socket：响应体必须含 BODY_TOO_LARGE');
+  }
+  // ⚠⚠ RT-02（2026-11-17 · 第二轮体检 · blocker）：**带压缩中间件时 413 仍须可达**。
+  //   病历：上一版「writeJson(413) 后立刻 request.destroy()」对 curl（无 Accept-Encoding）有效，
+  //     但**真实浏览器一律带 `Accept-Encoding: gzip`**，而宿主套了 compression 中间件、gzip 异步 flush
+  //     ⇒ 立刻 destroy 会毁掉未 flush 的压缩流 ⇒ 浏览器只看到 0 字节 / `ERR_EMPTY_RESPONSE`
+  //     ⇒ 「契约码不可达」在浏览器形态下**原样成立**（实测：旧形态 gzip → ECONNRESET）。
+  //   本段用**真实 compression 中间件**（宿主同款）复演浏览器形态；缺包时显式 SKIP 并说明原因。
+  {
+    // ⚠ 不依赖第三方 `compression` 包（本项目 devDependencies 里没有 ⇒ 会被迫 SKIP = 判据失效）。
+    //   这里用 zlib 自建**异步 flush** 包装，复刻宿主中间件的本质行为：
+    //   响应体先进入压缩流，压缩流 flush 完才落到 socket ⇒ 若在此之前 destroy，客户端拿到 0 字节。
+    {
+      const http = require('node:http');
+      const zlib = require('node:zlib');
+      // ⚠ 优先用**宿主同款**的 `compression` 包（本仓 devDependencies 没有，故按需从宿主安装树解析）；
+      //   解析不到才退回 zlib 手写包装（行为等价：异步 flush 后才落到 socket）。
+      const tryRequire = (id) => { try { return require(id); } catch (e) { return null; } };
+      const compressionPkg = tryRequire('compression')
+        || tryRequire('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/compression');
+      const comp = compressionPkg
+        ? compressionPkg()
+        : ((req, rsp, next) => {
+          const ae = String(req.headers['accept-encoding'] || '');
+          if (!/gzip/.test(ae)) return next();
+          const gz = zlib.createGzip();
+          const rawWrite = rsp.write.bind(rsp), rawEnd = rsp.end.bind(rsp);
+          gz.on('data', (c) => rawWrite(c));
+          gz.on('end', () => rawEnd());
+          rsp.write = (c) => gz.write(c);
+          rsp.end = (c) => { if (c) gz.write(c); gz.end(); return rsp; };
+          const rawHead = rsp.writeHead.bind(rsp);
+          rsp.writeHead = (code, h) => { rsp.setHeader('content-encoding', 'gzip'); return rawHead(code, h); };
+          next();
+        });
+      const server = http.createServer((req, rsp) => comp(req, rsp, () => captured.handler(req, rsp)));
+      await new Promise((r) => server.listen(0, '127.0.0.1', r));
+      const port = server.address().port;
+      const got = await new Promise((resolve) => {
+        const body = 'x'.repeat(1024 * 1024 + 16);
+        const rq = http.request({ host: '127.0.0.1', port, path: '/dsh-prompt-plus/rpc', method: 'POST', headers: { 'content-type': 'text/plain', 'content-length': Buffer.byteLength(body), 'accept-encoding': 'gzip, deflate, br' } }, (r) => {
+          let d = ''; r.on('data', (c) => { d += c; }); r.on('end', () => resolve({ status: r.statusCode }));
+        });
+        rq.on('error', (e) => resolve({ error: e.code || e.message }));
+        rq.write(body); rq.end();
+      });
+      server.close();
+      assert.equal(got.status, 413,
+        '带 gzip 压缩时超限体仍须收到 413（旧形态会 ECONNRESET / 0 字节：' + JSON.stringify(got) + '）');
+    }
+  }
+  // ⑤ 非 POST → 405（原有契约不被破坏）
+  res = mkRes();
+  const getReq = new EventEmitter();
+  getReq.method = 'GET';
+  getReq.headers = { host: '127.0.0.1:3080' };
+  getReq.destroy = () => {};
+  await captured.handler(getReq, res);
+  assert.equal(res.code, 405, '非 POST 仍 405');
+});
+
+// ── RPCG-06（P2 复核处置批 2026-10-13 · T6；窄复核处置批 2026-10-13 · 处置 F-2）────────
+// **入口装载链 L3 冒烟** —— 与 RPCG-05 的**分工**（互补，不重复、不互相遮蔽）：
+//   · RPCG-05 = 直接调 `registerRpcRoute(ctx)`（**网关实现**单测）：403/413/405/404。
+//   · RPCG-06 = 走 **`apply(ctx)`（真实宿主形态）**：验 RPCG-05 **结构性看不见**的那一层 ——
+//     **入口 → 各域模块的 require 图与接线**（P2-3 新增失效面：域模块未接线 / require 路径写错 /
+//     handlers 传错实例 ⇒ 该域 handler 在实际入口下**取不到**）。
+//
+// ⚠ **窄复核 F-2 修复**：原实现**只打 `config/get` 一条** ⇒ 断掉 `rpcVoice.register` 时
+//   `voice/*` 返回 404 而本用例**仍绿**（自述覆盖「域模块未接线」这一类，实际只覆盖 1/4 个域）。
+//   现改为：**从注册面派生**应被接线的原生方法集（同一事实源 `scripts/lib/lib-manifest.mjs`，
+//   与 `rpc-manifest` 同口径枚举 `lib/` 下非生成 `.cjs`），**逐个**断言「经入口注册的 handler
+//   不得返回 `UNKNOWN_METHOD`/404」⇒ **新增第 5 个域时自动纳入**，无需改本用例。
+//
+// ⚠ 隔离（承 F-3）：`lib/rpc-config.cjs` 的 `CONFIG_FILE` **在模块加载期求值**（读 `DSH_HOME`），
+//   故本用例改为**子进程**驱动 —— 子进程启动时即带 `DSH_HOME=<临时目录>`，`require('lib/index.cjs')`
+//   才发生在环境就位**之后**，隔离**真实成立**（父进程内 require 已在文件顶部发生，改 env 无效）。
+//
+// ⚠ 本判据**不覆盖什么**（如实声明）：
+//   · **不判 handler 的业务正确性**（`voice/status` 在无 speech 服务时合法返回 `ok:false`；
+//     若断言 `ok:true` 会造成**环境相关假红**）—— 只判「**是否被接线**」（非 404/UNKNOWN_METHOD）；
+//   · **不判真实语音链路**（需真引擎/官方服务）；
+//   · 不判 `plugin-host.js` 侧（bundled）的 11 条 ── 它们由 RPC-02 / rpc-manifest 的注册面派生锁覆盖；
+//   · 不判各域 handler 在**异常输入**下的行为（那是各域自己的单测面）。
+test('RPCG-06 入口装载链 L3 冒烟：apply() 真实注册 + 派生的全部原生方法均被接线（非 404）', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const ROOT = path.join(__dirname, '..');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'rpcg06-'));
+
+  // 子进程驱动：DSH_HOME 在**require 之前**就位 ⇒ CONFIG_FILE 求值即指向临时目录（真隔离）
+  const DRIVER = `
+    (async () => {
+      const fs = require('node:fs'); const path = require('node:path');
+      const { EventEmitter } = require('node:events');
+      const ROOT = process.cwd();
+      // 同一事实源派生「应被接线的原生方法集」（与 rpc-manifest 同口径）
+      // UNC 路径兼容：动态 import 必须用 file:// URL（Node ESM 不接受裸文件系统路径）。
+      const lm = await import(require('node:url').pathToFileURL(path.join(ROOT, 'scripts', 'lib', 'lib-manifest.mjs')).href);
+      const contract = require(path.join(ROOT, 'lib', 'contracts.cjs'));
+      const targets = lm.libHandwrittenTargets();
+      const methods = [];
+      for (const f of targets) {
+        const t = fs.readFileSync(path.join(ROOT, f), 'utf8');
+        for (const m of t.matchAll(/harness\\.handle\\(\\s*(?:'([^']+)'|RPC_METHODS\\.([A-Z0-9_]+))/g)) {
+          methods.push(m[1] || contract.RPC_METHODS[m[2]]);
+        }
+      }
+      const indexMod = require(path.join(ROOT, 'lib', 'index.cjs'));
+      let captured = null;
+      const webServer = { register: (r) => { captured = r; } };
+      const hostCtx = { effect: (fn) => { if (typeof fn === 'function') fn(); }, get: (k) => (k === 'webServer' ? webServer : undefined) };
+      const fakeCtx = { inject: (d, cb) => { cb(hostCtx); }, effect: () => {}, get: () => undefined };
+      indexMod.apply(fakeCtx);
+      const out = { path: captured && captured.path, hasHandler: !!(captured && typeof captured.handler === 'function'), methods: [...new Set(methods)].sort(), results: {} };
+      if (!out.hasHandler) { console.log(JSON.stringify(out)); return; }
+      const mkRes = () => ({ code: 0, body: '', writeHead(c) { this.code = c; }, end(b) { this.body = String(b); } });
+      const mkReq = (body) => { const r = new EventEmitter(); r.method = 'POST'; r.headers = { host: '127.0.0.1:3080' }; r.destroy = () => {}; process.nextTick(() => { r.emit('data', Buffer.from(body)); r.emit('end'); }); return r; };
+      for (const m of out.methods) {
+        const res = mkRes();
+        await captured.handler(mkReq(JSON.stringify({ method: m })), res);
+        out.results[m] = { code: res.code, body: res.body.slice(0, 200) };
+      }
+      // 反向：未注册方法必须 404（证明走的是真实注册表，不是兜底放行）
+      const nres = mkRes();
+      await captured.handler(mkReq(JSON.stringify({ method: 'no/such-method' })), nres);
+      out.unknownCode = nres.code;
+      console.log(JSON.stringify(out));
+    })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.message || e) })); });
+  `;
+  let out;
+  try {
+    const r = spawnSync(process.execPath, ['-e', DRIVER], {
+      cwd: ROOT, encoding: 'utf8',
+      env: { ...process.env, DSH_HOME: home },   // ⚠ 真隔离：子进程 require 前 env 已就位
+    });
+    const line = String(r.stdout || '').trim().split('\n').filter(Boolean).pop();
+    assert.ok(line, '子进程无输出（stderr: ' + String(r.stderr || '').slice(0, 300) + '）');
+    out = JSON.parse(line);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+  assert.ok(!out.error, '子进程抛错: ' + out.error);
+
+  // ① apply() 真的把路由注册上（且 path = RPC_PATH）
+  assert.ok(out.hasHandler, 'apply() 未注册路由（域模块未接线 / require 路径写错？）');
+  assert.equal(out.path, '/dsh-prompt-plus/rpc', '注册 path 必须是 RPC_PATH');
+
+  // ② 派生的方法集非空（防「派生面归零 ⇒ 循环体不执行 ⇒ 恒绿」）
+  // 语音裁剪：原生注册面为 config/get、config/set 共 2 条；下界随实测派生数，归零或漏域即红。
+  assert.ok(out.methods.length >= 2, '派生的原生方法集不应为空（实测 ' + out.methods.length + ' 条）');
+
+  // ③ **每个**派生方法都必须被接线（不得 404/UNKNOWN_METHOD）—— 覆盖全部域，自动跟上新增域
+  const unwired = out.methods.filter((m) => {
+    const r = out.results[m];
+    return !r || r.code === 404 || /UNKNOWN_METHOD/.test(r.body || '');
+  });
+  assert.equal(unwired.length, 0,
+    '以下已注册的原生方法在实际入口下取不到（域模块未接线）: ' + unwired.map((m) => m + '→' + ((out.results[m] || {}).code)).join(', '));
+
+  // ④ 反向：未注册方法必须 404（证明走真实注册表，而非兜底放行）
+  assert.equal(out.unknownCode, 404, '未注册方法必须 404（注册表真实生效）');
+
+  // ⑤ 一条**确定性**业务断言（保持原用例意图）：fresh DSH_HOME ⇒ config/get 必 200 且含 config 键
+  const cg = out.results['config/get'];
+  assert.ok(cg && cg.code === 200, 'config/get 必须 200（实际 ' + (cg && cg.code) + '）');
+  assert.ok(/"config"/.test(cg.body || ''), 'config/get 返回体必须含 config 字段（域 handler 确实被调用）');
+});
+
+// CHG-117 补修（2026-10-16 · 重派轮次）：**apply() 必须在「llm 服务在位」时也不抛**。
+//   病历：CHG-117 删掉了 `lib/asr.cjs` 的 `setLlm`，却漏删 `lib/index.cjs` 里
+//   `asr.setLlm(ctx.get('llm'))` 这一行调用点 ⇒ 悬挂引用。本插件在 `plugin-host.js`
+//   声明 `inject: ['llm', 'std:timer']` ⇒ **生产上 `ctx.get('llm')` 恒为真** ⇒ 该行必抛
+//   `TypeError: asr.setLlm is not a function` ⇒ 插件整个加载失败（无 UI、无 RPC）。
+//   ⚠ 既有三个 apply 用例**都抓不到**：bundle-smoke / p0-stop-bleed 的 ctx 桩默认不返回
+//     llm（undefined ⇒ 短路），rpc-guard 自己的 fakeCtx 是 `get: () => undefined`。
+//   ⇒ 本用例专锁「llm 在位」这一生产形态（= 悬挂引用的**唯一**可达路径）。
+//   反向断言（不得留下读旧名的路径）：index.cjs 源码里不得再出现 `asr.setLlm`。
+test('RPCG-07 入口装载链：inject 面（llm 在位）下 apply() 不得抛 —— 防「对象已删、调用点还在」悬挂', () => {
+  const fs2 = require('node:fs');
+  const path2 = require('node:path');
+  const ROOT2 = path2.join(__dirname, '..');
+  const idx = require(path2.join(ROOT2, 'lib', 'index.cjs'));
+
+  const LLM_SVC = { stream() { return null; }, providerRetryPolicy() { return null; } };
+  const seen = [];
+  const webServer = { register() {} };
+  const hostCtx = { effect: (fn) => { if (typeof fn === 'function') fn(); }, get: (k) => (k === 'webServer' ? webServer : undefined) };
+  // 生产形态：plugin-host.js `inject: ['llm', 'std:timer']` ⇒ get('llm') 返回真实服务对象
+  const ctx = {
+    inject: (deps, cb) => { cb(hostCtx); },
+    effect: () => {},
+    get: (k) => { seen.push(k); return k === 'llm' ? LLM_SVC : undefined; },
+  };
+  assert.doesNotThrow(() => idx.apply(ctx), 'apply() 在 llm 在位时抛错 ⇒ 插件整个加载失败（生产可达）');
+  assert.ok(seen.includes('llm'), '前置：本用例必须真的走到 ctx.get(\'llm\')（否则判据无判别力）');
+
+  // 反向锁：入口源码不得再有指向已删对象的调用点（读旧名悬挂）
+  const src = fs2.readFileSync(path2.join(ROOT2, 'lib', 'index.cjs'), 'utf8');
+  const live = src.split('\n').filter((l) => !l.trim().startsWith('//') && !l.trim().startsWith('*')).join('\n');
+  assert.equal(/asr\.setLlm\s*\(/.test(live), false,
+    'CHG-117：asr.setLlm 已随旧规整 LLM 链删除，入口不得再留调用点（悬挂引用 ⇒ apply 必抛）');
+
+  // 反向锁：语音 lib 模块不得回流
+  for (const gone of ['asr.cjs', 'rpc-voice.cjs', 'voice-config.cjs']) {
+    assert.equal(fs2.existsSync(path2.join(ROOT2, 'lib', gone)), false, '语音模块不得回流：' + gone);
+  }
+});
+
+// 语音裁剪：原「真实入口 + 真实 handler」行为级覆盖只存在于语音用例（GUARD-E1），此处改由增强链路承接。
+// 子进程 + 临时 DSH_HOME：CONFIG_FILE 在模块加载期求值，不得碰用户真实配置。
+test('RPCG-08 行为级：经真实入口 apply() 后，HTTP enhance 必须真的调用模型并返回结果', () => {
+  const fs2 = require('node:fs');
+  const os2 = require('node:os');
+  const path2 = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const ROOT2 = path2.join(__dirname, '..');
+  const home = fs2.mkdtempSync(path2.join(os2.tmpdir(), 'rpcg08-'));
+  const DRIVER = `
+    const { EventEmitter } = require('node:events');
+    let calls = 0; let route = null;
+    const llm = {
+      providerRetryPolicy: () => null,
+      stream() { calls += 1; return (async function* () {
+        yield { type: 'text-delta', text: '优化后的提示词' };
+        yield { type: 'finish', reason: { kind: 'stop' } };
+      })(); },
+    };
+    const timer = { timeout: (fn, ms) => { const id = setTimeout(fn, ms); return () => clearTimeout(id); }, interval: () => () => {} };
+    const webServer = { register: (r) => { route = r; } };
+    const hostCtx = { effect: (fn) => fn(), get: (k) => (k === 'webServer' ? webServer : undefined) };
+    const services = { llm, timer, webServer };
+    require('./lib/index.cjs').apply({ inject: (deps, cb) => cb(hostCtx), effect: () => {}, std: { timer }, get: (k) => services[k] });
+    const req = new EventEmitter();
+    Object.assign(req, { method: 'POST', headers: { host: '127.0.0.1:3080' }, destroy() {} });
+    const config = { version: 2, mode: 'base', fallback: [{ provider: 'p', model: 'm' }] };
+    const payload = { method: 'enhance', args: { sessionId: 's', seq: 1, text: '写个排序', mode: 'base', config } };
+    const res = {
+      writeHead(code) { this.code = code; },
+      end(body) { console.log('RESULT ' + JSON.stringify({ status: this.code, body: JSON.parse(String(body)), calls })); process.exit(0); },
+    };
+    process.nextTick(() => { req.emit('data', Buffer.from(JSON.stringify(payload))); req.emit('end'); });
+    route.handler(req, res);
+  `;
+  try {
+    const r = spawnSync(process.execPath, ['-e', DRIVER], {
+      cwd: ROOT2, encoding: 'utf8', timeout: 60000, env: { ...process.env, DSH_HOME: home },
+    });
+    const line = String(r.stdout || '').split('\n').find((l) => l.startsWith('RESULT '));
+    assert.ok(line, '子进程无结果（stderr: ' + String(r.stderr || '').slice(0, 400) + '）');
+    const out = JSON.parse(line.slice('RESULT '.length));
+    assert.equal(out.status, 200);
+    assert.equal(out.calls, 1, '模型必须恰好被调用一次');
+    assert.match(JSON.stringify(out.body), /优化后的提示词/);
+  } finally {
+    fs2.rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,65 @@
+{
+  "name": "dsh-prompt-plus",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness (DSH) plugin: rewrite the composer draft into a clearer prompt with one click",
+  "main": "lib/index.cjs",
+  "type": "commonjs",
+  "license": "Apache-2.0",
+  "files": [
+    "lib",
+    "plugin-host.js",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "NOTICE"
+  ],
+  "exports": {
+    ".": "./lib/index.cjs",
+    "./client": "./lib/client.cjs",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build:host": "node scripts/build-host.mjs",
+    "gate": "node scripts/gate.mjs",
+    "verify:enhance": "node scripts/enhance-verify.mjs",
+    "quality": "node scripts/quality-baseline.mjs",
+    "build:client": "node scripts/build-client.mjs",
+    "build": "node scripts/build-host.mjs && node scripts/build-client.mjs",
+    "gen:ledger": "node scripts/gen-ledger-index.mjs",
+    "test": "node --test test/dsh-compat.test.cjs test/enhance-abort.test.cjs test/client-draft-relation.test.cjs test/client-enhance-button-flow.test.cjs test/client-enhance-flow.test.cjs test/client-apply-regression.test.cjs test/client-dead-surface.test.cjs test/lib.test.cjs test/sys.test.cjs test/maintain.test.cjs test/protocol.test.cjs test/observability.test.cjs test/bundle-smoke.test.cjs test/config-persist.test.cjs test/platform-service.test.cjs test/rpc-guard.test.cjs test/rpc-contract.test.cjs test/rpc-registry-contract.test.cjs test/state-semantics-audit.test.cjs test/quality-baseline.test.cjs test/quality-live.test.cjs test/gate-shell-decl-consistency.cjs test/gate-chain-attribution.test.cjs test/gate-exit.test.cjs test/gate-gap-locks.test.cjs test/contract-surface-locks.test.cjs test/dead-code-lib-gate.test.cjs test/gate-p0-false-green.test.cjs test/ring-state.test.cjs test/p0-stop-bleed.test.cjs test/governance-landing-locks.test.cjs test/chunk-contract-per-file.test.cjs test/layout-geometry-lock.test.cjs test/test-inventory.test.cjs test/declaration-lock.test.cjs test/mutation-ref-lock.test.cjs test/split-cross-rings.test.cjs test/contracts.test.cjs test/ui-freeze.test.cjs test/module-bundler.test.cjs test/result-status.test.cjs test/enhance-result.test.cjs test/enhance-stages.test.cjs test/host-pure-module.test.cjs test/host-models-module.test.cjs test/host-models-constants-sync.test.cjs test/package-lock-identity.test.cjs test/host-sandbox-eval.test.cjs test/client-sandbox-load.test.cjs test/release-tarball-load.test.cjs test/enhance-pipeline.test.cjs test/enhance-reference.test.cjs test/host-enhance-pipeline-module.test.cjs test/host-enhance-result-module.test.cjs test/client-result-status.test.cjs test/host-diagnostics-module.test.cjs test/host-enhance-runtime.test.cjs test/host-enhance-analyze.test.cjs test/host-enhance-assemble.test.cjs test/host-enhance-generation.test.cjs test/host-enhance-commit.test.cjs test/host-enhance-retrieve.test.cjs test/host-models-rpc.test.cjs test/template-rpc.test.cjs test/context-runtime.test.cjs test/host-app-residue.test.cjs test/client-model-helpers-module.test.cjs test/client-constants-module.test.cjs test/client-state-module.test.cjs test/client-helpers-module.test.cjs test/client-i18n-module.test.cjs test/client-styles-module.test.cjs test/client-navigation-components-module.test.cjs test/client-model-settings-components-module.test.cjs test/client-settings-tabs-module.test.cjs test/client-enhance-settings-components-module.test.cjs test/host-enhance-handlers-module.test.cjs test/deleted-symbol-reference.test.cjs test/client-assembly-contract.test.cjs test/gate-ci-budget.test.cjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [
+        "@deepseek-ai/dsh-client-locale"
+      ],
+      "platform": "web"
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-client-locale": ">=0.1.0-rc.6"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "plugin",
+    "prompt-enhancer",
+    "dsh-plugin"
+  ],
+  "dependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GJiaKun/dsh-prompt-plus.git"
+  },
+  "homepage": "https://github.com/GJiaKun/dsh-prompt-plus#readme",
+  "bugs": {
+    "url": "https://github.com/GJiaKun/dsh-prompt-plus/issues"
+  },
+  "engines": {
+    "dsh": ">=0.4.0-alpha.3"
+  }
+}

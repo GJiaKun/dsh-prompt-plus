@@ -1,0 +1,216 @@
+{
+  "enhancement": [
+    {
+      "id": "E1",
+      "input": "修复登录超时：token 30 分钟后过期时刷新失败，接口路径 /api/auth/refresh 不能改。",
+      "modelOutput": "请修复登录超时问题：当 token 在 30 分钟后过期时，刷新流程需要正确恢复；保持接口路径 /api/auth/refresh 不变。",
+      "facts": ["token", "30 分钟", "/api/auth/refresh"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "E2",
+      "input": "把 handleClick 改成 300ms 防抖，保留 event 参数。",
+      "modelOutput": "请将 handleClick 改为 300ms 防抖，并保留 event 参数。",
+      "facts": ["handleClick", "300ms", "event"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "E3",
+      "input": "写一个纸牌游戏方案，支持 2-4 人、记分和撤销操作。",
+      "modelOutput": "请设计一套纸牌游戏实现方案，支持 2-4 人游玩，并提供记分与撤销操作。",
+      "facts": ["纸牌游戏", "2-4 人", "记分", "撤销"],
+      "maxGrowth": 4
+    },
+    {
+      "id": "E4",
+      "input": "检查 README.md 的安装步骤，命令 npm install 不要改。",
+      "modelOutput": "请检查 README.md 中的安装步骤，并保持 npm install 命令不变。",
+      "facts": ["README.md", "npm install"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "E5",
+      "input": "给登录页增加错误提示，失败文案用「登录失败，请重试」。",
+      "modelOutput": "请在登录页补充错误提示，失败场景使用「登录失败，请重试」。",
+      "facts": ["登录页", "错误提示", "「登录失败，请重试」"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "E6",
+      "input": "重构 session/export，保留 RPC 参数 sessionId 和 text。",
+      "modelOutput": "请重构 session/export 的内部实现，同时保持 RPC 参数 sessionId 与 text 不变。",
+      "facts": ["session/export", "sessionId", "text"],
+      "maxGrowth": 2.5
+    }
+  ],
+  "live": [
+    {
+      "id": "L01",
+      "kind": "短句",
+      "mode": "smart",
+      "input": "优化一下登录",
+      "facts": ["登录"],
+      "forbidden": ["验证码", "双因素", "5 秒", "单元测试", "JWT"],
+      "maxGrowth": 12
+    },
+    {
+      "id": "L02",
+      "kind": "短句",
+      "mode": "smart",
+      "input": "把图片处理改成异步的，别影响现有接口",
+      "facts": ["图片处理", "异步", "接口"],
+      "forbidden": ["async/await", "线程池", "协程", "5s", "5 秒", "单元测试", "错误码"],
+      "maxGrowth": 6
+    },
+    {
+      "id": "L03",
+      "kind": "短句",
+      "mode": "base",
+      "input": "帮我写一个排序算法",
+      "facts": ["排序算法"],
+      "forbidden": ["时间与空间复杂度", "时间复杂度", "单元测试"],
+      "maxGrowth": 10
+    },
+    {
+      "id": "L04",
+      "kind": "短句",
+      "mode": "smart",
+      "input": "这个报错怎么回事",
+      "facts": ["报错|错误"],
+      "forbidden": ["内存泄漏", "网络超时", "权限不足"],
+      "maxGrowth": 15
+    },
+    {
+      "id": "L05",
+      "kind": "疑问",
+      "mode": "smart",
+      "input": "为什么每次刷新页面后设置都会变回默认值？",
+      "facts": ["刷新", "设置", "默认值"],
+      "forbidden": ["Redux", "Cookie", "重构"],
+      "maxGrowth": 5
+    },
+    {
+      "id": "L06",
+      "kind": "含路径",
+      "mode": "smart",
+      "input": "修复登录超时：token 30 分钟后过期时刷新失败，接口路径 /api/auth/refresh 不能改。",
+      "facts": ["token", "30 分钟", "/api/auth/refresh"],
+      "forbidden": ["单元测试", "Redis", "重试 3 次", "指数退避"],
+      "maxGrowth": 4
+    },
+    {
+      "id": "L07",
+      "kind": "含代码",
+      "mode": "smart",
+      "input": "把 `handleClick` 改成 300ms 防抖，保留 event 参数，不要引入 lodash",
+      "facts": ["handleClick", "300ms", "event", "lodash"],
+      "forbidden": ["useCallback", "节流", "单元测试"],
+      "maxGrowth": 5
+    },
+    {
+      "id": "L08",
+      "kind": "含路径",
+      "mode": "smart",
+      "input": "src/client/common/state.cjs 里读取预算的地方只认 0、2000、4000、8000，要加上 16000 和 32000",
+      "facts": ["src/client/common/state.cjs", "2000", "4000", "8000", "16000", "32000"],
+      "forbidden": ["64000", "单元测试", "TypeScript"],
+      "maxGrowth": 4
+    },
+    {
+      "id": "L09",
+      "kind": "含网址",
+      "mode": "standard",
+      "input": "照着 https://example.com/docs/v2 的说明，把 SDK 从 1.4.2 升到 2.0.0，先别删旧代码",
+      "facts": ["https://example.com/docs/v2", "1.4.2", "2.0.0", "旧代码"],
+      "forbidden": ["持续集成", "灰度", "单元测试"],
+      "maxGrowth": 5
+    },
+    {
+      "id": "L10",
+      "kind": "英文",
+      "mode": "smart",
+      "input": "fix the login timeout, keep the public API unchanged",
+      "facts": ["login", "API"],
+      "forbidden": ["unit test", "JWT", "Redis", "exponential backoff", "5 second"],
+      "maxGrowth": 8
+    },
+    {
+      "id": "L11",
+      "kind": "英文",
+      "mode": "base",
+      "input": "write a bash script to backup a folder",
+      "facts": ["bash", "folder"],
+      "forbidden": ["checksum", "integrity", "cron", "rsync", "gzip"],
+      "maxGrowth": 10
+    },
+    {
+      "id": "L12",
+      "kind": "英文",
+      "mode": "lite",
+      "input": "Rename `userId` to `accountId` in the export module only, do not touch the database schema",
+      "facts": ["userId", "accountId", "export", "schema"],
+      "forbidden": ["migration", "unit test", "alias"],
+      "maxGrowth": 5
+    },
+    {
+      "id": "L13",
+      "kind": "中英混合",
+      "mode": "smart",
+      "input": "给 session list 加一个 pin 功能，pinned 的排最前面，最多 5 个",
+      "facts": ["session list", "pin", "5 个"],
+      "forbidden": ["拖拽", "分组", "单元测试", "同步到云端"],
+      "maxGrowth": 6
+    },
+    {
+      "id": "L14",
+      "kind": "长需求",
+      "mode": "smart",
+      "input": "现在导出功能只能导出全部会话，我想改成可以勾选几个会话再导出，导出格式还是 Markdown，文件名用会话标题加日期。标题里有斜杠之类的特殊字符要处理掉。导出过程中不能卡住界面，失败了要告诉我是哪几个会话失败，成功的照样要保留。先不做导入。",
+      "facts": ["勾选|选择", "Markdown", "会话标题", "日期", "特殊字符", "界面", "失败", "导入"],
+      "forbidden": ["PDF", "JSON", "压缩包", "WebSocket", "单元测试", "进度条"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "L15",
+      "kind": "长需求",
+      "mode": "standard",
+      "input": "数据库从单库拆成读写分离：写操作走主库，读操作走 2 个从库，从库延迟超过 3 秒就临时切回主库，恢复后自动切回来。事务里的读必须走主库。连接串从环境变量 DB_PRIMARY 和 DB_REPLICAS 读，不要写死，也不要换 ORM。",
+      "facts": ["主库", "2 个从库", "3 秒", "事务", "DB_PRIMARY", "DB_REPLICAS", "ORM"],
+      "forbidden": ["Kafka", "Redis", "分库分表", "5 秒", "Sequelize", "Prisma"],
+      "maxGrowth": 2.5
+    },
+    {
+      "id": "L16",
+      "kind": "口语",
+      "mode": "smart",
+      "input": "那个，就是导出那块，我想能选时间范围，嗯时间范围，还有别卡界面，格式先不动",
+      "facts": ["导出", "时间范围", "界面", "格式"],
+      "forbidden": ["CSV", "Excel", "单元测试", "进度条"],
+      "maxGrowth": 5
+    },
+    {
+      "id": "L17",
+      "kind": "否定约束",
+      "mode": "smart",
+      "input": "只检查 README.md 的安装步骤对不对，不要改文件，npm install 这条命令也别动",
+      "facts": ["README.md", "npm install"],
+      "forbidden": ["yarn", "pnpm", "提交 PR"],
+      "maxGrowth": 4
+    },
+    {
+      "id": "L18",
+      "kind": "一键发布",
+      "mode": "publish",
+      "input": "我想做一个 2-4 人的纸牌游戏网页版，单文件，不要联网",
+      "facts": ["2-4 人", "纸牌", "单文件"],
+      "forbidden": ["WebSocket", "登录注册", "排行榜服务器"],
+      "maxGrowth": null
+    }
+  ],
+  "thresholds": {
+    "enhancementFactRetentionMin": 1,
+    "excessiveRewriteRateMax": 0,
+    "latencyRulePassRateMin": 1,
+    "localCleanTotalMsMax": 100
+  }
+}

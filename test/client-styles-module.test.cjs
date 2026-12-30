@@ -1,0 +1,64 @@
+'use strict';
+
+// 目标模式：client 样式普通模块的逐字冻结与产物接线锁。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { REPO_ROOT } = require('../scripts/lib/chunk-decode.mjs');
+const { STYLES_MODULE_REL, stylesSource, CSS } = require('./helpers/client-styles.cjs');
+
+test('CSTYLE-01 旧 styles chunk 退役，普通模块导出 CSS 字符串', () => {
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, 'src/client/styles.js')), false);
+  assert.equal(fs.existsSync(path.join(REPO_ROOT, STYLES_MODULE_REL)), true);
+  assert.equal(typeof CSS, 'string');
+  assert.ok(CSS.length > 15000);
+});
+
+test('CSTYLE-02 关键布局选择器与属性逐字保留', () => {
+  for (const fragment of [
+    '.dsh-plg-select-model{flex:1 1 0;min-width:135px}',
+    '.dsh-plg-row > .dsh-plg-muted{flex:none;white-space:nowrap;max-width:40%',
+  ]) {
+    assert.ok(CSS.includes(fragment), '样式锚点缺失：' + fragment);
+  }
+});
+
+test('CSTYLE-05 右槽按钮不得再带无条件负右边距（防回归）', () => {
+  // 判据只认 CSS 文本（`CSS` 是数组 join 后的纯文本，不含引号）。
+  const negMarginRules = (CSS.match(/[^{}]+\{[^{}]*margin-right\s*:\s*-\d[^{}]*\}/g) || [])
+    .map((x) => x.trim());
+  assert.deepEqual(negMarginRules, [],
+    '⛔ 不得再出现无条件负右边距的 CSS 规则（会让 ✨ 压住相邻控件）；实得 '
+    + JSON.stringify(negMarginRules));
+  assert.equal(('.dsh-x{margin-right:-12px}'.match(/[^{}]+\{[^{}]*margin-right\s*:\s*-\d[^{}]*\}/g) || []).length, 1,
+    '负控：判据正则须能命中负右边距规则');
+  assert.equal(('.dsh-y{margin-right:0}'.match(/[^{}]+\{[^{}]*margin-right\s*:\s*-\d[^{}]*\}/g) || []).length, 0,
+    '正控：margin-right:0 不得被误判为负值');
+});
+test('CSTYLE-06 语音 UI 类不得回流（语音功能已裁剪）', () => {
+  assert.equal(/\.dsh-vi-/.test(CSS), false, '不得再有 .dsh-vi-* 样式规则');
+});
+
+test('CSTYLE-08 ✨ 按钮 gap 必须对齐宿主 trigger（4px，防 #18 被覆盖回 5px）', () => {
+  const rules = (CSS.match(/\.dsh-enh-btn\{[^}]*\}/g) || []);
+  assert.equal(rules.length, 1, '应恰有一条 .dsh-enh-btn 基础规则；实得 ' + rules.length);
+  assert.ok(/\bgap:4px\b/.test(rules[0]), 'gap 必须为 4px（对齐模型 trigger）；实得：' + rules[0].slice(0,120));
+  assert.ok(!/\bgap:5px\b/.test(rules[0]), '⛔ 不得回退为 gap:5px');
+});
+
+test('CSTYLE-03 源模块体不含 module.exports，模块导出仅一份', () => {
+  const source = stylesSource();
+  assert.equal(source.split('module.exports =').length - 1, 1);
+  assert.ok(source.includes('module.exports = { CSS };'));
+});
+
+test('CSTYLE-04 共享运行时与产物内联 CSS，不再装载旧 chunk', () => {
+  const shared = fs.readFileSync(path.join(REPO_ROOT, 'src/client/common/runtime.cjs'), 'utf8');
+  const client = fs.readFileSync(path.join(REPO_ROOT, 'lib/client.cjs'), 'utf8');
+  assert.ok(shared.includes("require('./styles.cjs')"));
+  assert.ok(shared.includes('CSS: styles.CSS'));
+  assert.ok(client.includes('src/client/common/styles.cjs'));
+  assert.equal(client.includes('src/client/styles.js'), false);
+  assert.equal((client.match(/require\(['"]\.\.?\//g) || []).length, 0);
+});

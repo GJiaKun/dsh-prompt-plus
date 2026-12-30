@@ -1,7 +1,7 @@
 name: Publish
 
 # 推送 v1.2.3 形式的标签后发布到 npm。使用 npm 的可信发布（OIDC），仓库里不存 npm 密钥。
-# 第一版须手动发布；之后在 npm 的包设置里把本仓库和 publish.yml 设为可信发布者。
+# npm 上已有同版本时只跑检查，不重复发布。
 on:
   push:
     tags: ['v*.*.*']
@@ -39,4 +39,16 @@ jobs:
 
       - run: npm run gate -- --accept-unjudged=arch-claims,cards
 
-      - run: npm publish --access public
+      - name: Check whether this version is already on npm
+        id: npm
+        run: |
+          version=$(node -p "require('./package.json').version")
+          code=$(curl -s --retry 3 -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/dsh-prompt-plus/$version")
+          case "$code" in
+            200) echo "published=true" >> "$GITHUB_OUTPUT"; echo "v$version is already on npm" ;;
+            404) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected npm status: $code"; exit 1 ;;
+          esac
+
+      - if: steps.npm.outputs.published == 'false'
+        run: npm publish --access public

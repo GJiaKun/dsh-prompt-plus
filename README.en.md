@@ -2,6 +2,8 @@
 
 English | [简体中文](README.md)
 
+[![npm](https://img.shields.io/npm/v/dsh-prompt-plus)](https://www.npmjs.com/package/dsh-prompt-plus) [![CI](https://github.com/GJiaKun/dsh-prompt-plus/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/GJiaKun/dsh-prompt-plus/actions/workflows/ci.yml) [![License](https://img.shields.io/npm/l/dsh-prompt-plus)](LICENSE)
+
 A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) plugin: click ✨ to rewrite the draft in the composer into a clearer, more actionable prompt. You can undo the result.
 
 > Modified from [Fishsb/dsh-voice-prompt-enhancer](https://github.com/Fishsb/dsh-voice-prompt-enhancer) v3.5.2: all voice features were removed, much of the enhancement logic was reworked, and it was adapted to DSH 0.4. For voice input, use the upstream plugin. See the [changelog](CHANGELOG.md) (Chinese) for the differences.

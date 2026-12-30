@@ -2,6 +2,8 @@
 
 [English](README.en.md) | 简体中文
 
+[![npm](https://img.shields.io/npm/v/dsh-prompt-plus)](https://www.npmjs.com/package/dsh-prompt-plus) [![CI](https://github.com/GJiaKun/dsh-prompt-plus/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/GJiaKun/dsh-prompt-plus/actions/workflows/ci.yml) [![License](https://img.shields.io/npm/l/dsh-prompt-plus)](LICENSE)
+
 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness)插件：点一下 ✨，把输入框里的草稿改写成更清楚、可执行的提示词。不满意可以撤销。
 
 > 本项目由 [Fishsb/dsh-voice-prompt-enhancer](https://github.com/Fishsb/dsh-voice-prompt-enhancer) v3.5.2 修改而来：去掉了全部语音功能，重做了提示词增强的多处逻辑，并适配 DSH 0.4。需要语音输入请使用上游版本。主要差异见[更新记录](CHANGELOG.md)。

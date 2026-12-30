@@ -11,8 +11,10 @@
 需要 DSH **0.4.0-alpha.3 或更高版本**，并且 `pnpm` 在 PATH 中。
 
 ```sh
-dsh plugin --profile web add github:GJiaKun/dsh-prompt-plus
+dsh plugin --profile web add dsh-prompt-plus
 ```
+
+也可以把包名换成 `github:GJiaKun/dsh-prompt-plus`，直接安装仓库里的最新提交。
 
 重启 DSH 并刷新页面，输入框工具行出现 ✨ 就是装好了。更新和卸载：
 
@@ -75,7 +77,7 @@ npm run gate -- --accept-unjudged=arch-claims,cards
 | `prompts/` | 提示词；修改后先运行 `node scripts/sync-prompts.mjs`，再构建 |
 | `lib/` | 插件入口、接口和设置读写 |
 
-发布新版本：更新 `package.json`、`package-lock.json` 里的版本号和更新记录，重新构建并提交，推送到 `master`。用户更新时会取 `master` 的最新提交。
+发布新版本：更新 `package.json`、`package-lock.json` 里的版本号和更新记录，重新构建并提交，推送到 `master`，再推送 `v版本号` 标签。测试通过后会自动发布到 npm。
 
 接口、配置项和版本边界见[兼容性说明](docs/compatibility-matrix.md)。欢迎提 Issue 和 PR；改动行为时请附上测试。
 

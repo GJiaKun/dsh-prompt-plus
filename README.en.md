@@ -11,8 +11,10 @@ A [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) plug
 Requires DSH **0.4.0-alpha.3 or later**, with `pnpm` in PATH.
 
 ```sh
-dsh plugin --profile web add github:GJiaKun/dsh-prompt-plus
+dsh plugin --profile web add dsh-prompt-plus
 ```
+
+To install the latest commit from the repository instead, use `github:GJiaKun/dsh-prompt-plus` as the package name.
 
 Restart DSH and refresh the page. The ✨ button appears in the composer toolbar. To update or remove:
 
@@ -75,7 +77,7 @@ npm run gate -- --accept-unjudged=arch-claims,cards
 | `prompts/` | Prompts; run `node scripts/sync-prompts.mjs` after editing, then build |
 | `lib/` | Entry point, HTTP interface and settings storage |
 
-To release: bump the version in `package.json` and `package-lock.json`, update the changelog, rebuild, commit and push to `master`. Users who update get the latest commit on `master`.
+To release: bump the version in `package.json` and `package-lock.json`, update the changelog, rebuild, commit and push to `master`, then push a `v<version>` tag. It is published to npm once the tests pass.
 
 See the [compatibility notes](docs/compatibility-matrix.md) (Chinese) for interfaces, settings and version limits. Issues and pull requests are welcome; please include tests for behavior changes.
 

@@ -1,0 +1,42 @@
+name: Publish
+
+# 推送 v1.2.3 形式的标签后发布到 npm。使用 npm 的可信发布（OIDC），仓库里不存 npm 密钥。
+# 第一版须手动发布；之后在 npm 的包设置里把本仓库和 publish.yml 设为可信发布者。
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # 可信发布要求 npm 11.5.1 或更高版本
+      - run: npm install -g npm@^11.5.1
+
+      - name: Check tag matches package version
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+
+      - run: npm install --ignore-scripts
+
+      - name: Check build output is committed
+        run: |
+          npm run build
+          git diff --exit-code -- lib/client.cjs plugin-host.js
+
+      - run: npm test
+
+      - run: npm run gate -- --accept-unjudged=arch-claims,cards
+
+      - run: npm publish --access public

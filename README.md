@@ -75,7 +75,7 @@ npm run gate -- --accept-unjudged=arch-claims,cards
 | `prompts/` | 提示词；修改后先运行 `node scripts/sync-prompts.mjs`，再构建 |
 | `lib/` | 插件入口、接口和设置读写 |
 
-发布新版本：更新 `package.json`、`package-lock.json` 里的版本号和更新记录，重新构建并提交，推送到 `main`。用户更新时会取 `main` 的最新提交。
+发布新版本：更新 `package.json`、`package-lock.json` 里的版本号和更新记录，重新构建并提交，推送到 `master`。用户更新时会取 `master` 的最新提交。
 
 接口、配置项和版本边界见[兼容性说明](docs/compatibility-matrix.md)。欢迎提 Issue 和 PR；改动行为时请附上测试。
 

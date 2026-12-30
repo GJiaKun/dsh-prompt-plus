@@ -75,7 +75,7 @@ npm run gate -- --accept-unjudged=arch-claims,cards
 | `prompts/` | Prompts; run `node scripts/sync-prompts.mjs` after editing, then build |
 | `lib/` | Entry point, HTTP interface and settings storage |
 
-To release: bump the version in `package.json` and `package-lock.json`, update the changelog, rebuild, commit and push to `main`. Users who update get the latest commit on `main`.
+To release: bump the version in `package.json` and `package-lock.json`, update the changelog, rebuild, commit and push to `master`. Users who update get the latest commit on `master`.
 
 See the [compatibility notes](docs/compatibility-matrix.md) (Chinese) for interfaces, settings and version limits. Issues and pull requests are welcome; please include tests for behavior changes.
 
